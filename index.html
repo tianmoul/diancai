@@ -132,6 +132,16 @@
 
 <div id="toast" popover="manual" role="status" aria-live="polite"></div>
 
+<dialog id="resultDlg" aria-labelledby="resultTitle" closedby="any">
+  <h2 id="resultTitle" style="font-size:17px;margin:0 0 10px">已复制到剪贴板</h2>
+  <pre id="resultText" style="margin:0 0 14px;max-height:52vh;overflow:auto;white-space:pre-wrap;
+    font:13px/1.65 ui-monospace,Menlo,monospace;color:var(--txt);background:var(--surface-2);
+    border-radius:12px;padding:12px"></pre>
+  <form method="dialog" style="display:flex;gap:8px;justify-content:flex-end">
+    <button class="btn primary" value="ok" autofocus>好</button>
+  </form>
+</dialog>
+
 <dialog id="confirmDlg" aria-labelledby="confirmTitle">
   <h2 id="confirmTitle" style="font-size:16px;margin:0 0 8px">确认</h2>
   <p id="confirmMsg" style="margin:0 0 14px;color:var(--dim);font-size:14px"></p>
@@ -410,7 +420,9 @@ function makeOrder(){
   hist.unshift({date:new Date().toISOString().slice(0,10), dishes:[...sel], p, f});
   hist = hist.slice(0,120);
   LS.set("history", hist);
-  toast("已复制 · 蛋白 "+p+"g / 脂肪 "+f+"g");
+  const dlg = document.getElementById("resultDlg");
+  document.getElementById("resultText").textContent = text;
+  if(dlg.showModal) dlg.showModal(); else toast("已复制");
 }
 
 const toastEl = document.getElementById("toast");
