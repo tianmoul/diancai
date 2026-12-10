@@ -150,6 +150,20 @@ const LS = {
 
 let dishes = LS.get("dishes", null) || DEFAULT_DISHES.map(d=>({...d}));
 let favs = new Set(LS.get("favs", []));
+let ratings = LS.get("ratings", {});   // {菜名: 0-3}
+function stars(n){ return n ? "★".repeat(n) : "☆"; }
+function weightOf(d){ return 1 + 3 * (ratings[d.n] || 0); }
+function weightedPick(pool){
+  const total = pool.reduce((a,d)=>a+weightOf(d),0);
+  let r = Math.random()*total;
+  for(const d of pool){ r -= weightOf(d); if(r<=0) return d; }
+  return pool[pool.length-1];
+}
+function cycleRating(n){
+  ratings[n] = ((ratings[n]||0)+1) % 4;
+  LS.set("ratings", ratings);
+  render();
+}
 let hist = LS.get("history", []);
 let week = LS.get("week", null);
 let sel = new Set(LS.get("sel", []));
@@ -184,7 +198,8 @@ function renderStats(){
     const src = shoppingSource();
     el.innerHTML = `采购来源：<b>${src.label}</b>`;
   } else {
-    el.innerHTML = `菜品库 <b>${dishes.length}</b> 道 · 收藏 <b>${favs.size}</b> 道`;
+    const good = Object.values(ratings).filter(x=>x>=2).length;
+    el.innerHTML = `菜品库 <b>${dishes.length}</b> 道 · 好评 <b>${good}</b> 道`;
   }
 }
 
@@ -210,23 +225,24 @@ function renderOrder(){
     const on = sel.has(d.n);
     const whoTag = d.s.length>1 ? "两" : d.s[0].slice(-1);
     return `<div class="dish ${on?'sel':''}">
-      <button class="fav ${favs.has(d.n)?'on':''}" onclick="toggleFav('${d.n}')">${favs.has(d.n)?'★':'☆'}</button>
+      <button class="fav ${(ratings[d.n]||0)>=2?'on':''}" onclick="event.stopPropagation();cycleRating('${d.n}')">${stars(ratings[d.n]||0)}</button>
       <div class="name" onclick="toggleSel('${d.n}')">
-        <div>${d.n}<span class="tag">${whoTag}</span>${d.note?`<span class="tag">${d.note}</span>`:""}</div>
+        <div>${d.n}<span class="tag">${whoTag}</span>${(ratings[d.n]||0)>=2?'<span class="tag">好评</span>':""}${d.note?`<span class="tag">${d.note}</span>`:""}</div>
         <div class="sub">蛋白 ${d.p}g · 脂肪 ${d.f}g</div>
       </div>
       <button class="pick" onclick="toggleSel('${d.n}')">${on?'✓':'+'}</button>
     </div>`;
   }).join("");
   return `
+    <div class="row" style="margin-bottom:8px">
+      <button class="btn primary wide" onclick="makeOrder()">生成点菜单并复制</button>
+    </div>
     <div class="row">
       <button class="btn" onclick="randomMeal()">随机四菜一汤</button>
       <button class="btn" onclick="clearSel()">清空</button>
     </div>
-    ${html || `<div class="empty">这个组合下没有菜</div>`}
-    <div class="row" style="margin-top:12px">
-      <button class="btn primary wide" onclick="makeOrder()">生成点菜单并复制</button>
-    </div>`;
+    <div class="muted" style="margin:-2px 0 8px">点菜名左边的星星打分：3 星最容易抽到，好评也会标出来</div>
+    ${html || `<div class="empty">这个组合下没有菜</div>`}`;
 }
 
 function toggleSel(n){ sel.has(n)?sel.delete(n):sel.add(n); saveSel(); render(); }
@@ -237,7 +253,9 @@ function pickRandom(arr, n, exclude=new Set()){
   const pool = arr.filter(d=>!exclude.has(d.n));
   const out=[];
   while(out.length<n && pool.length){
-    out.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+    const d = weightedPick(pool);
+    out.push(d);
+    pool.splice(pool.indexOf(d),1);
   }
   return out;
 }
@@ -287,7 +305,7 @@ function buildWeek(){
       const fresh = pool.filter(d=>!used.has(d.n) && !pickSet.some(x=>x.n===d.n));
       const src = fresh.length ? fresh : pool.filter(d=>!pickSet.some(x=>x.n===d.n));
       if(!src.length) return;
-      const d = src[Math.floor(Math.random()*src.length)];
+      const d = weightedPick(src);
       pickSet.push(d); used.add(d.n);
     };
     pickOne(ok.filter(d=>d.c==="蛋白"));
