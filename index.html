@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="点菜">
+<meta name="theme-color" content="#0f1115">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
 <title>点菜助手</title>
 <style>
   :root{
@@ -12,7 +16,7 @@
     --ok:#3fbf7f; --bad:#e0567a; --accent:#4c8bf5; --gold:#e0a33e;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;padding-bottom:76px}
+  body{margin:0;text-wrap:pretty;background:var(--bg);color:var(--txt);font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;padding-bottom:76px}
   header{padding:12px 14px 8px}
   h1{font-size:18px;margin:0 0 6px}
   .stats{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--dim)}
@@ -51,16 +55,40 @@
   .day b{font-size:13px}
   .mini{font-size:13px;color:var(--dim);margin-top:3px}
   .empty{padding:30px 0;text-align:center;color:var(--dim);font-size:13px}
+  h1:focus{outline:none}
+  dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);color:var(--txt);padding:18px;max-width:min(92vw,420px)}
+  dialog::backdrop{background:rgba(0,0,0,.55);overflow:hidden;overscroll-behavior:contain}
+  dialog:modal{overscroll-behavior:contain}
+  #toast{margin:0;border:1px solid var(--line);border-radius:12px;background:#1b2230;color:var(--txt);
+    padding:10px 16px;font-size:14px;box-shadow:0 8px 28px rgba(0,0,0,.45);
+    position:fixed;left:50%;bottom:96px;top:auto;transform:translateX(-50%);width:max-content;max-width:90vw}
+  #toast:popover-open{animation:toast-in .18s ease-out}
+  @keyframes toast-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+  @media (prefers-reduced-motion: reduce){
+    #toast:popover-open{animation:none}
+    ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none !important}
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1 id="title">点菜助手</h1>
+  <h1 id="title" tabindex="-1">点菜助手</h1>
   <div class="stats" id="stats"></div>
 </header>
 <nav class="filters" id="filters"></nav>
 <main id="view"></main>
 <div class="tabbar" id="tabbar"></div>
+
+<div id="toast" popover="manual" role="status" aria-live="polite"></div>
+
+<dialog id="confirmDlg" aria-labelledby="confirmTitle">
+  <h2 id="confirmTitle" style="font-size:16px;margin:0 0 8px">确认</h2>
+  <p id="confirmMsg" style="margin:0 0 14px;color:var(--dim);font-size:14px"></p>
+  <form method="dialog" style="display:flex;gap:8px;justify-content:flex-end">
+    <button class="btn" value="no" autofocus>取消</button>
+    <button class="btn primary" value="yes">确定</button>
+  </form>
+</dialog>
 
 <script>
 /* ============ 基础数据 ============ */
@@ -321,7 +349,26 @@ function makeOrder(){
   hist.unshift({date:new Date().toISOString().slice(0,10), dishes:[...sel], p, f});
   hist = hist.slice(0,120);
   LS.set("history", hist);
-  alert("已复制到剪贴板\n\n"+text);
+  toast("已复制 · 蛋白 "+p+"g / 脂肪 "+f+"g");
+}
+
+const toastEl = document.getElementById("toast");
+let toastTimer;
+function toast(msg){
+  toastEl.textContent = msg;
+  if(toastEl.showPopover) toastEl.showPopover();
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(()=>{ if(toastEl.hidePopover) toastEl.hidePopover(); }, 2600);
+}
+
+const confirmDlg = document.getElementById("confirmDlg");
+function confirmDialog(msg){
+  return new Promise(resolve=>{
+    document.getElementById("confirmMsg").textContent = msg;
+    confirmDlg.returnValue = "";
+    confirmDlg.addEventListener("close", ()=>resolve(confirmDlg.returnValue === "yes"), {once:true});
+    confirmDlg.showModal();
+  });
 }
 
 function copyText(t){
@@ -395,7 +442,9 @@ function renderHistory(){
   return `<div class="row"><button class="btn" onclick="clearHistory()">清空历史</button></div>${html}`;
 }
 function reuseHistory(i){ sel = new Set(hist[i].dishes); saveSel(); view="order"; render(); }
-function clearHistory(){ if(confirm("清空全部历史？")){ hist=[]; LS.set("history",hist); render(); } }
+async function clearHistory(){
+  if(await confirmDialog("清空全部历史？")){ hist=[]; LS.set("history",hist); render(); }
+}
 
 /* ============ 视图：采购 ============ */
 function shoppingSource(){
@@ -421,7 +470,7 @@ function copyShop(){
   const map = new Map();
   src.list.forEach(n=>{ const d=byName(n); if(!d||!d.ing) return; d.ing.forEach(x=>map.set(x,(map.get(x)||0)+1)); });
   const text = "采购清单：\n" + [...map.entries()].map(([k,c])=>`· ${k}${c>1?` ×${c}`:""}`).join("\n");
-  copyText(text); alert("已复制\n\n"+text);
+  copyText(text); toast("采购清单已复制");
 }
 
 /* ============ 视图：管理 ============ */
@@ -469,12 +518,12 @@ function editDish(i){
   d.note = prompt("烹饪要求：", d.note||"") || "";
   saveDishes(); render();
 }
-function delDish(i){
-  if(!confirm("删除「"+dishes[i].n+"」？")) return;
+async function delDish(i){
+  if(!await confirmDialog("删除「"+dishes[i].n+"」？")) return;
   dishes.splice(i,1); saveDishes(); render();
 }
-function resetDishes(){
-  if(!confirm("恢复默认菜品库？你新增和修改的会丢失。")) return;
+async function resetDishes(){
+  if(!await confirmDialog("恢复默认菜品库？你新增和修改的会丢失。")) return;
   dishes = DEFAULT_DISHES.map(d=>({...d})); saveDishes(); render();
 }
 function exportData(){
@@ -509,7 +558,17 @@ function renderTabbar(){
   document.getElementById("tabbar").innerHTML = items.map(([k,ico,label])=>
     `<button class="${view===k?'on':''}" onclick="setView('${k}')"><span class="ico">${ico}</span>${label}</button>`).join("");
 }
-function setView(v){ view=v; render(); }
+function setView(v){
+  view = v;
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(document.startViewTransition && !reduce){
+    document.startViewTransition(()=>render());
+  } else {
+    render();
+  }
+  const h = document.getElementById("title");
+  if(h) requestAnimationFrame(()=>h.focus({preventScroll:true}));
+}
 function render(){
   if(view==="week" && !week){ week = buildWeek(); LS.set("week", week); }
   document.getElementById("title").textContent = TITLES[view] || "点菜助手";
@@ -523,6 +582,9 @@ function render(){
 }
 try{
   render();
+  if("serviceWorker" in navigator){
+    navigator.serviceWorker.register("./sw.js").catch(()=>{});
+  }
 }catch(e){
   document.getElementById("view").innerHTML =
     '<div class="card"><h3>脚本出错</h3><div class="mini">'+e.message+'</div></div>';
