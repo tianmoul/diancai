@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>点菜助手</title>
+<style>
+  :root{
+    --bg:#0f1115; --card:#171a21; --line:#252a34; --txt:#e8eaf0; --dim:#9aa3b2;
+    --ok:#3fbf7f; --bad:#e0567a; --accent:#4c8bf5; --gold:#e0a33e;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;padding-bottom:76px}
+  header{padding:12px 14px 8px}
+  h1{font-size:18px;margin:0 0 6px}
+  .stats{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;color:var(--dim)}
+  .stats b{color:var(--txt);font-variant-numeric:tabular-nums}
+  .g{color:var(--ok)!important} .r{color:var(--bad)!important}
+  nav.filters{display:flex;gap:6px;overflow:auto;padding:8px 14px}
+  nav.filters button{flex:0 0 auto;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--dim);font-size:13px}
+  nav.filters button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  main{padding:4px 14px 20px}
+  .dish{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:var(--card)}
+  .dish.sel{border-color:var(--accent);background:#182234}
+  .dish .name{flex:1;min-width:0}
+  .dish .sub{font-size:12px;color:var(--dim);margin-top:2px}
+  .pick{width:30px;height:30px;border-radius:9px;border:1px solid var(--line);background:transparent;color:var(--dim);font-size:16px}
+  .dish.sel .pick{background:var(--accent);border-color:var(--accent);color:#fff}
+  .fav{background:none;border:none;font-size:17px;color:#39414f;padding:0 2px}
+  .fav.on{color:var(--gold)}
+  .tag{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;margin-left:4px;background:#222835;color:var(--dim)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+  .card h3{margin:0 0 8px;font-size:14px;font-weight:600;color:var(--dim)}
+  .btn{padding:11px 14px;border-radius:12px;border:none;font-size:14px;font-weight:600;background:var(--card);color:var(--txt);border:1px solid var(--line)}
+  .btn.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .btn.wide{width:100%}
+  .row{display:flex;gap:8px;margin-bottom:10px}
+  .row .btn{flex:1}
+  .tabbar{position:fixed;left:0;right:0;bottom:0;display:flex;background:#12151c;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  .tabbar button{flex:1;padding:11px 0 13px;background:none;border:none;color:var(--dim);font-size:12px}
+  .tabbar button.on{color:var(--accent)}
+  .tabbar .ico{display:block;font-size:18px;margin-bottom:2px}
+  textarea{width:100%;min-height:150px;background:#0b0e13;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px;font:13px/1.6 ui-monospace,Menlo,monospace}
+  input,select{width:100%;padding:9px 10px;background:#0b0e13;color:var(--txt);border:1px solid var(--line);border-radius:10px;font-size:14px;margin-bottom:8px}
+  .muted{color:var(--dim);font-size:12px}
+  .chip{display:inline-block;padding:2px 8px;border-radius:8px;background:#1d2330;color:var(--dim);font-size:12px;margin:2px 4px 2px 0}
+  .day{border-bottom:1px solid var(--line);padding:10px 0}
+  .day:last-child{border-bottom:none}
+  .day b{font-size:13px}
+  .mini{font-size:13px;color:var(--dim);margin-top:3px}
+  .empty{padding:30px 0;text-align:center;color:var(--dim);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">点菜助手</h1>
+  <div class="stats" id="stats"></div>
+</header>
+<nav class="filters" id="filters"></nav>
+<main id="view"></main>
+<div class="tabbar" id="tabbar"></div>
+
+<script>
+/* ============ 基础数据 ============ */
+/* p/f = 每份蛋白、脂肪克数（估算）；s = 谁的菜单；ing = 食材；note = 烹饪要求 */
+const DEFAULT_DISHES = [
+  // 蛋白
+  {n:"清蒸鲈鱼",c:"蛋白",p:28,f:5,s:["李二"],ing:["鲈鱼","葱","姜"],note:"少油"},
+  {n:"清蒸多宝鱼",c:"蛋白",p:30,f:5,s:["李三"],ing:["多宝鱼","葱","姜"]},
+  {n:"蒸鱼片",c:"蛋白",p:26,f:4,s:["李三"],ing:["鱼片","姜","葱"]},
+  {n:"清炒虾仁",c:"蛋白",p:24,f:6,s:["李二","李三"],ing:["虾仁","黄瓜","胡萝卜"],note:"少油"},
+  {n:"白灼虾",c:"蛋白",p:26,f:3,s:["李二","李三"],ing:["鲜虾","姜"]},
+  {n:"虾仁炒芦笋",c:"蛋白",p:22,f:6,s:["李三"],ing:["虾仁","芦笋"]},
+  {n:"卤牛腱",c:"蛋白",p:30,f:6,s:["李三"],ing:["牛腱","香料"]},
+  {n:"鸡胸肉",c:"蛋白",p:30,f:3,s:["李二"],ing:["鸡胸","黑胡椒"]},
+  {n:"鸡丁黄瓜丁",c:"蛋白",p:20,f:7,s:["李三"],ing:["鸡胸","黄瓜","胡萝卜"]},
+  {n:"炒蛏子",c:"蛋白",p:18,f:5,s:["李二"],ing:["蛏子","葱","姜"]},
+  {n:"油焖大虾",c:"蛋白",p:24,f:12,s:["李二","李三"],ing:["大虾","葱","姜"]},
+  {n:"宫保鸡丁",c:"蛋白",p:20,f:12,s:["李二","李三"],ing:["鸡胸","花生","黄瓜"],note:"免辣"},
+  {n:"黄焖鸡",c:"蛋白",p:24,f:16,s:["李二","李三"],ing:["鸡腿肉","香菇","土豆"],note:"少油"},
+  {n:"口水鸡",c:"蛋白",p:22,f:14,s:["李二"],ing:["鸡腿","花生碎"],note:"免辣"},
+  {n:"鸡蛋羹",c:"蛋白",p:12,f:8,s:["李二","李三"],ing:["鸡蛋"]},
+
+  // 豆制品
+  {n:"烩豆腐",c:"豆制品",p:14,f:9,s:["李二"],ing:["豆腐","木耳"]},
+  {n:"白菜豆腐",c:"豆制品",p:12,f:7,s:["李二"],ing:["豆腐","白菜"]},
+  {n:"芹菜炒腐竹",c:"豆制品",p:16,f:10,s:["李三"],ing:["腐竹","芹菜"]},
+  {n:"肉末酿豆腐",c:"豆制品",p:16,f:14,s:["李二","李三"],ing:["豆腐","猪肉末"],note:"少油"},
+  {n:"菠菜炒香干",c:"豆制品",p:14,f:9,s:["李二","李三"],ing:["菠菜","香干"]},
+
+  // 素菜
+  {n:"荷塘小炒",c:"素菜",p:4,f:5,s:["李二"],ing:["莲藕","荷兰豆","胡萝卜","山药","木耳"]},
+  {n:"上汤娃娃菜",c:"素菜",p:5,f:4,s:["李三"],ing:["娃娃菜","皮蛋?"],note:"不放咸鸭蛋松花蛋"},
+  {n:"蚝油生菜",c:"素菜",p:3,f:5,s:["李三"],ing:["生菜","蚝油"]},
+  {n:"青菜炒香菇",c:"素菜",p:4,f:5,s:["李二"],ing:["青菜","香菇"]},
+  {n:"凉拌菠菜平菇",c:"素菜",p:5,f:3,s:["李三"],ing:["菠菜","平菇"]},
+  {n:"水煮菠菜",c:"素菜",p:3,f:2,s:["李二","李三"],ing:["菠菜"]},
+  {n:"蒜蓉西兰花",c:"素菜",p:4,f:5,s:["李三"],ing:["西兰花","蒜"]},
+  {n:"炒丝瓜",c:"素菜",p:2,f:4,s:["李二"],ing:["丝瓜"]},
+  {n:"醋熘白菜",c:"素菜",p:2,f:6,s:["李二"],ing:["白菜"]},
+  {n:"糟溜白菜",c:"素菜",p:2,f:5,s:["李二","李三"],ing:["白菜"]},
+  {n:"炒白萝卜丝",c:"素菜",p:2,f:4,s:["李三"],ing:["白萝卜","干虾仁"]},
+  {n:"炒胡萝卜丝",c:"素菜",p:2,f:4,s:["李二","李三"],ing:["胡萝卜"]},
+  {n:"炒菜花",c:"素菜",p:3,f:5,s:["李二","李三"],ing:["菜花"]},
+  {n:"炒青菜",c:"素菜",p:2,f:5,s:["李二","李三"],ing:["时令青菜"]},
+
+  // 主食
+  {n:"米饭（小碗）",c:"主食",p:3,f:1,s:["李二","李三"],ing:["大米"]},
+  {n:"杂粮饭",c:"主食",p:4,f:2,s:["李二","李三"],ing:["糙米","小米"]},
+  {n:"玉米",c:"主食",p:4,f:2,s:["李二"],ing:["玉米"]},
+  {n:"土豆丝",c:"主食",p:3,f:8,s:["李二"],ing:["土豆"],note:"当主食算"},
+  {n:"粉条",c:"主食",p:2,f:1,s:["李二"],ing:["粉条"],note:"当主食算"},
+
+  // 汤
+  {n:"番茄蛋花汤",c:"汤",p:10,f:5,s:["李二","李三"],ing:["番茄","鸡蛋"]},
+  {n:"冬瓜虾滑汤",c:"汤",p:12,f:4,s:["李二","李三"],ing:["冬瓜","虾滑"]},
+  {n:"白菜虾滑汤",c:"汤",p:12,f:4,s:["李二"],ing:["白菜","虾滑"]},
+  {n:"山药排骨汤",c:"汤",p:12,f:14,s:["李二","李三"],ing:["山药","排骨"],note:"撇油"},
+  {n:"白萝卜汤",c:"汤",p:2,f:2,s:["李二","李三"],ing:["白萝卜"]},
+  {n:"鸡汤（撇油）",c:"汤",p:10,f:8,s:["李二"],ing:["鸡","姜"],note:"清淡"},
+  {n:"山药苹果汤",c:"汤",p:2,f:1,s:["李二","李三"],ing:["山药","苹果"]},
+  {n:"酸辣汤",c:"汤",p:4,f:4,s:["李二","李三"],ing:["豆腐","木耳","鸡蛋"],note:"免辣"},
+
+  // 雷区
+  {n:"豆豉蒸排骨",c:"雷区",p:18,f:28,s:["李二"],ing:["排骨","豆豉"]},
+  {n:"糖醋排骨",c:"雷区",p:18,f:30,s:["李二","李三"],ing:["排骨","糖","醋"]},
+  {n:"红烧排骨",c:"雷区",p:18,f:26,s:["李二","李三"],ing:["排骨"]},
+  {n:"口蘑酿肉",c:"雷区",p:14,f:22,s:["李二"],ing:["口蘑","猪肉末"]},
+  {n:"地三鲜",c:"雷区",p:4,f:22,s:["李二","李三"],ing:["茄子","土豆","青椒"]},
+  {n:"红烧鸡翅",c:"雷区",p:20,f:20,s:["李二"],ing:["鸡翅"]},
+  {n:"可乐鸡翅",c:"雷区",p:20,f:18,s:["李二","李三"],ing:["鸡翅","可乐"]},
+  {n:"红烧肉",c:"雷区",p:14,f:35,s:["李二"],ing:["五花肉"]},
+  {n:"粉蒸肉",c:"雷区",p:14,f:30,s:["李三"],ing:["五花肉","米粉"]},
+  {n:"大盘鸡",c:"雷区",p:24,f:24,s:["李二","李三"],ing:["鸡","土豆","青椒"],note:"免辣"},
+  {n:"猪肝",c:"雷区",p:20,f:8,s:["李二","李三"],ing:["猪肝"]}
+];
+
+const CATS = ["全部","蛋白","豆制品","素菜","主食","汤","雷区"];
+const MEAL_CATS = ["蛋白","豆制品","素菜","主食","汤"];
+const P_TARGET = 40, F_LIMIT = 30;
+
+/* ============ 状态 ============ */
+const mem = {};
+const LS = {
+  get(k, d){ try { const v = localStorage.getItem("dc_"+k); return v ? JSON.parse(v) : d; } catch(e){ return (k in mem) ? mem[k] : d; } },
+  set(k, v){ try { localStorage.setItem("dc_"+k, JSON.stringify(v)); } catch(e){ mem[k] = v; } }
+};
+
+let dishes = LS.get("dishes", null) || DEFAULT_DISHES.map(d=>({...d}));
+let favs = new Set(LS.get("favs", []));
+let hist = LS.get("history", []);
+let week = LS.get("week", null);
+let sel = new Set(LS.get("sel", []));
+let view = "order";
+let who = LS.get("who", "全部");
+let cat = "全部";
+
+const saveDishes = ()=>LS.set("dishes", dishes);
+const saveSel = ()=>LS.set("sel", [...sel]);
+
+function byName(n){ return dishes.find(d=>d.n===n); }
+function money_na(){}
+
+/* ============ 顶部统计 ============ */
+function totals(list){
+  let p=0,f=0;
+  list.forEach(n=>{ const d=byName(n); if(d){ p+=d.p; f+=d.f; } });
+  return {p,f};
+}
+function renderStats(){
+  const el = document.getElementById("stats");
+  if(view==="order"){
+    const {p,f} = totals([...sel]);
+    el.innerHTML = `蛋白 <b class="${p>=35?'g':(p>=25?'':'r')}">${p}</b>/40 g ·
+      脂肪 <b class="${f>30?'r':'g'}">${f}</b>/30 g · 已选 <b>${sel.size}</b> 道`;
+  } else if(view==="week"){
+    const n = week ? week.days.reduce((a,d)=>a+d.dishes.length,0) : 0;
+    el.innerHTML = `本周 <b>${week?week.days.length:0}</b> 天 · 共 <b>${n}</b> 道菜`;
+  } else if(view==="history"){
+    el.innerHTML = `已记录 <b>${hist.length}</b> 天`;
+  } else if(view==="shop"){
+    const src = shoppingSource();
+    el.innerHTML = `采购来源：<b>${src.label}</b>`;
+  } else {
+    el.innerHTML = `菜品库 <b>${dishes.length}</b> 道 · 收藏 <b>${favs.size}</b> 道`;
+  }
+}
+
+/* ============ 过滤器 ============ */
+function renderFilters(){
+  const el = document.getElementById("filters");
+  if(view==="order"){
+    el.style.display="flex";
+    el.innerHTML =
+      ["全部","李二","李三"].map(w=>`<button class="${w===who?'on':''}" onclick="setWho('${w}')">${w==='全部'?'两位':w}</button>`).join("") +
+      CATS.map(c=>`<button class="${c===cat?'on':''}" onclick="setCat('${c}')">${c}</button>`).join("");
+  } else { el.style.display="none"; el.innerHTML=""; }
+}
+function setWho(w){ who=w; LS.set("who",w); render(); }
+function setCat(c){ cat=c; render(); }
+
+/* ============ 视图：点菜 ============ */
+function renderOrder(){
+  const list = dishes.filter(d=>
+    (who==="全部" || d.s.includes(who)) && (cat==="全部" || d.c===cat)
+  );
+  const html = list.map(d=>{
+    const on = sel.has(d.n);
+    const whoTag = d.s.length>1 ? "两" : d.s[0].slice(-1);
+    return `<div class="dish ${on?'sel':''}">
+      <button class="fav ${favs.has(d.n)?'on':''}" onclick="toggleFav('${d.n}')">${favs.has(d.n)?'★':'☆'}</button>
+      <div class="name" onclick="toggleSel('${d.n}')">
+        <div>${d.n}<span class="tag">${whoTag}</span>${d.note?`<span class="tag">${d.note}</span>`:""}</div>
+        <div class="sub">蛋白 ${d.p}g · 脂肪 ${d.f}g</div>
+      </div>
+      <button class="pick" onclick="toggleSel('${d.n}')">${on?'✓':'+'}</button>
+    </div>`;
+  }).join("");
+  return `
+    <div class="row">
+      <button class="btn" onclick="randomMeal()">随机四菜一汤</button>
+      <button class="btn" onclick="clearSel()">清空</button>
+    </div>
+    ${html || `<div class="empty">这个组合下没有菜</div>`}
+    <div class="row" style="margin-top:12px">
+      <button class="btn primary wide" onclick="makeOrder()">生成点菜单并复制</button>
+    </div>`;
+}
+
+function toggleSel(n){ sel.has(n)?sel.delete(n):sel.add(n); saveSel(); render(); }
+function toggleFav(n){ favs.has(n)?favs.delete(n):favs.add(n); LS.set("favs",[...favs]); render(); }
+function clearSel(){ sel.clear(); saveSel(); render(); }
+
+function pickRandom(arr, n, exclude=new Set()){
+  const pool = arr.filter(d=>!exclude.has(d.n));
+  const out=[];
+  while(out.length<n && pool.length){
+    out.push(pool.splice(Math.floor(Math.random()*pool.length),1)[0]);
+  }
+  return out;
+}
+
+function randomMeal(){
+  const ok = dishes.filter(d=>d.c!=="雷区");
+  const pick = [];
+  pick.push(...pickRandom(ok.filter(d=>d.c==="蛋白"),1));
+  pick.push(...pickRandom(ok.filter(d=>d.c==="素菜"),1));
+  pick.push(...pickRandom(ok.filter(d=>d.c==="豆制品"||d.c==="素菜"),1,new Set(pick.map(x=>x.n))));
+  pick.push(...pickRandom(ok.filter(d=>d.c==="主食"),1,new Set(pick.map(x=>x.n))));
+  pick.push(...pickRandom(ok.filter(d=>d.c==="汤"),1));
+  sel = new Set(pick.map(d=>d.n));
+  saveSel(); render();
+}
+
+function makeOrder(){
+  const groups = {蛋白:[],豆制品:[],素菜:[],主食:[],汤:[],雷区:[]};
+  [...sel].forEach(n=>{ const d=byName(n); if(d) groups[d.c].push(d); });
+  const {p,f} = totals([...sel]);
+  const lines = ["阿姨你好，今天点这些："];
+  MEAL_CATS.concat(["雷区"]).forEach(g=>{
+    if(groups[g].length) lines.push(`${g}：` + groups[g].map(d=>d.n + (d.note?`（${d.note}）`:"")).join("、"));
+  });
+  lines.push("","要求：少油少盐，绿叶菜清炒，汤清淡。", `（这餐蛋白约 ${p} g，脂肪约 ${f} g）`);
+  const text = lines.join("\n");
+  copyText(text);
+  hist.unshift({date:new Date().toISOString().slice(0,10), dishes:[...sel], p, f});
+  hist = hist.slice(0,120);
+  LS.set("history", hist);
+  alert("已复制到剪贴板\n\n"+text);
+}
+
+function copyText(t){
+  if(navigator.clipboard) navigator.clipboard.writeText(t).catch(()=>{});
+  else { const ta=document.createElement("textarea"); ta.value=t; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); }
+}
+
+/* ============ 视图：一周 ============ */
+function buildWeek(){
+  const ok = dishes.filter(d=>d.c!=="雷区");
+  const used = new Set();
+  const days = [];
+  for(let i=0;i<7;i++){
+    const pickSet = [];
+    const pickOne = (pool)=>{
+      const fresh = pool.filter(d=>!used.has(d.n) && !pickSet.some(x=>x.n===d.n));
+      const src = fresh.length ? fresh : pool.filter(d=>!pickSet.some(x=>x.n===d.n));
+      if(!src.length) return;
+      const d = src[Math.floor(Math.random()*src.length)];
+      pickSet.push(d); used.add(d.n);
+    };
+    pickOne(ok.filter(d=>d.c==="蛋白"));
+    pickOne(ok.filter(d=>d.c==="素菜"));
+    pickOne(ok.filter(d=>d.c==="豆制品"||d.c==="素菜"));
+    pickOne(ok.filter(d=>d.c==="汤"));
+    days.push({dishes:pickSet.map(d=>d.n)});
+  }
+  return {created:new Date().toISOString().slice(0,10), days};
+}
+function regenWeek(){ week = buildWeek(); LS.set("week", week); render(); }
+
+function renderWeek(){
+  if(!week) week = buildWeek();
+  const html = week.days.map((d,i)=>{
+    const {p,f} = totals(d.dishes);
+    return `<div class="day">
+      <b>第 ${i+1} 天</b> <span class="muted">蛋白 ${p}g · 脂肪 ${f}g</span>
+      <div class="mini">${d.dishes.join(" · ")}</div>
+    </div>`;
+  }).join("");
+  return `
+    <div class="row">
+      <button class="btn" onclick="regenWeek()">重新排一周</button>
+      <button class="btn" onclick="weekToSelection()">取第一天去点</button>
+    </div>
+    <div class="card"><h3>本周菜单（${week.created}）</h3>${html}</div>
+    <button class="btn wide primary" onclick="weekShopping()">看这一周的采购清单</button>`;
+}
+function weekToSelection(){
+  if(!week) return;
+  sel = new Set(week.days[0].dishes); saveSel(); view="order"; render();
+}
+function weekShopping(){
+  const all = week.days.flatMap(d=>d.dishes);
+  LS.set("shopFrom", {type:"week", list:all});
+  view="shop"; render();
+}
+
+/* ============ 视图：历史 ============ */
+function renderHistory(){
+  if(!hist.length) return `<div class="empty">还没有生成过菜单</div>`;
+  const html = hist.map((h,i)=>`
+    <div class="card">
+      <h3>${h.date}　蛋白 ${h.p}g · 脂肪 ${h.f}g</h3>
+      <div class="mini">${h.dishes.join(" · ")}</div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn" onclick="reuseHistory(${i})">再点一次</button>
+      </div>
+    </div>`).join("");
+  return `<div class="row"><button class="btn" onclick="clearHistory()">清空历史</button></div>${html}`;
+}
+function reuseHistory(i){ sel = new Set(hist[i].dishes); saveSel(); view="order"; render(); }
+function clearHistory(){ if(confirm("清空全部历史？")){ hist=[]; LS.set("history",hist); render(); } }
+
+/* ============ 视图：采购 ============ */
+function shoppingSource(){
+  const s = LS.get("shopFrom", null);
+  if(s && s.list && s.list.length) return {label: s.type==="week"?"这一周":"已选菜品", list:s.list};
+  return {label:"已选菜品", list:[...sel]};
+}
+function renderShop(){
+  const src = shoppingSource();
+  const map = new Map();
+  src.list.forEach(n=>{
+    const d = byName(n); if(!d || !d.ing) return;
+    d.ing.forEach(x=>map.set(x,(map.get(x)||0)+1));
+  });
+  const items = [...map.entries()].sort((a,b)=>b[1]-a[1]);
+  const html = items.map(([name,c])=>`<span class="chip">${name}${c>1?` ×${c}`:""}</span>`).join("");
+  return `
+    <div class="card"><h3>食材（${src.list.length} 道菜）</h3>${html || '<div class="muted">没有食材数据</div>'}</div>
+    <button class="btn wide" onclick="copyShop()">复制采购清单</button>`;
+}
+function copyShop(){
+  const src = shoppingSource();
+  const map = new Map();
+  src.list.forEach(n=>{ const d=byName(n); if(!d||!d.ing) return; d.ing.forEach(x=>map.set(x,(map.get(x)||0)+1)); });
+  const text = "采购清单：\n" + [...map.entries()].map(([k,c])=>`· ${k}${c>1?` ×${c}`:""}`).join("\n");
+  copyText(text); alert("已复制\n\n"+text);
+}
+
+/* ============ 视图：管理 ============ */
+function renderManage(){
+  const html = dishes.map((d,i)=>`
+    <div class="dish">
+      <div class="name">
+        <div>${d.n}<span class="tag">${d.c}</span><span class="tag">${d.s.join("/")}</span></div>
+        <div class="sub">蛋白 ${d.p}g · 脂肪 ${d.f}g${d.ing?" · "+d.ing.join("、") : ""}</div>
+      </div>
+      <button class="btn" style="padding:6px 10px" onclick="editDish(${i})">改</button>
+      <button class="btn" style="padding:6px 10px" onclick="delDish(${i})">删</button>
+    </div>`).join("");
+  return `
+    <div class="row">
+      <button class="btn primary" onclick="addDish()">新增菜品</button>
+      <button class="btn" onclick="exportData()">导出备份</button>
+    </div>
+    <div class="row">
+      <button class="btn" onclick="document.getElementById('imp').click()">导入备份</button>
+      <button class="btn" onclick="resetDishes()">恢复默认菜品</button>
+    </div>
+    <input type="file" id="imp" accept="application/json" style="display:none" onchange="importData(this)">
+    <div class="card"><h3>全部菜品（${dishes.length}）</h3></div>
+    ${html}`;
+}
+function addDish(){
+  const n = prompt("菜名："); if(!n) return;
+  const c = prompt("分类：蛋白/豆制品/素菜/主食/汤/雷区", "蛋白"); if(!c) return;
+  const s = prompt("谁的菜单：李二 / 李三 / 两位", "两位") || "两位";
+  const p = parseFloat(prompt("蛋白 g（估算）", "20")) || 0;
+  const f = parseFloat(prompt("脂肪 g（估算）", "8")) || 0;
+  const ing = (prompt("食材，用顿号分隔", "") || "").split(/[、,，]/).filter(Boolean);
+  const note = prompt("烹饪要求（可留空）", "") || "";
+  dishes.push({n, c, p, f, s: s==="两位"?["李二","李三"]:[s], ing, note});
+  saveDishes(); render();
+}
+function editDish(i){
+  const d = dishes[i];
+  const n = prompt("菜名：", d.n); if(!n) return;
+  d.n = n;
+  d.c = prompt("分类：", d.c) || d.c;
+  d.p = parseFloat(prompt("蛋白 g：", d.p)) || d.p;
+  d.f = parseFloat(prompt("脂肪 g：", d.f)) || d.f;
+  d.note = prompt("烹饪要求：", d.note||"") || "";
+  saveDishes(); render();
+}
+function delDish(i){
+  if(!confirm("删除「"+dishes[i].n+"」？")) return;
+  dishes.splice(i,1); saveDishes(); render();
+}
+function resetDishes(){
+  if(!confirm("恢复默认菜品库？你新增和修改的会丢失。")) return;
+  dishes = DEFAULT_DISHES.map(d=>({...d})); saveDishes(); render();
+}
+function exportData(){
+  const data = {dishes, favs:[...favs], history:hist, week, exported:new Date().toISOString()};
+  const blob = new Blob([JSON.stringify(data,null,2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "点菜助手备份-"+new Date().toISOString().slice(0,10)+".json";
+  a.click();
+}
+function importData(input){
+  const file = input.files[0]; if(!file) return;
+  const r = new FileReader();
+  r.onload = ()=>{
+    try{
+      const d = JSON.parse(r.result);
+      if(d.dishes) dishes = d.dishes;
+      if(d.favs) favs = new Set(d.favs);
+      if(d.history) hist = d.history;
+      if(d.week) week = d.week;
+      saveDishes(); LS.set("favs",[...favs]); LS.set("history",hist); LS.set("week",week);
+      alert("导入成功"); render();
+    }catch(e){ alert("导入失败："+e.message); }
+  };
+  r.readAsText(file);
+}
+
+/* ============ 主渲染 ============ */
+const TITLES = {order:"点菜", week:"一周菜单", history:"历史", shop:"采购清单", manage:"菜品管理"};
+function renderTabbar(){
+  const items = [["order","🍽","点菜"],["week","📅","一周"],["history","🕘","历史"],["shop","🛒","采购"],["manage","⚙️","管理"]];
+  document.getElementById("tabbar").innerHTML = items.map(([k,ico,label])=>
+    `<button class="${view===k?'on':''}" onclick="setView('${k}')"><span class="ico">${ico}</span>${label}</button>`).join("");
+}
+function setView(v){ view=v; render(); }
+function render(){
+  if(view==="week" && !week){ week = buildWeek(); LS.set("week", week); }
+  document.getElementById("title").textContent = TITLES[view] || "点菜助手";
+  renderTabbar(); renderFilters(); renderStats();
+  const el = document.getElementById("view");
+  el.innerHTML = view==="order" ? renderOrder()
+    : view==="week" ? renderWeek()
+    : view==="history" ? renderHistory()
+    : view==="shop" ? renderShop()
+    : renderManage();
+}
+try{
+  render();
+}catch(e){
+  document.getElementById("view").innerHTML =
+    '<div class="card"><h3>脚本出错</h3><div class="mini">'+e.message+'</div></div>';
+}
+</script>
+</body>
+</html>
