@@ -243,7 +243,7 @@ function meatOf(d){ return MEAT[d.n] || null; }
 function isMeat(d){ return ALLOWED_MEAT.includes(meatOf(d)); }
 function isVeg(d){ return d.c==="素菜" || d.c==="豆制品"; }
 const MEAL_CATS = ["蛋白","豆制品","素菜","主食","汤"];
-const P_TARGET = 40, F_LIMIT = 30;
+const P_TARGET = 60, F_LIMIT = 30;
 
 /* ============ 状态 ============ */
 const mem = {};
@@ -302,8 +302,8 @@ function renderStats(){
   if(view==="order"){
     const {p,f} = totals([...sel]);
     el.innerHTML =
-      metricCard("蛋白质", p, 40, "g", p>=35, false) +
-      metricCard("脂肪", f, 30, "g", f<=30, f>30);
+      metricCard("蛋白质", p, P_TARGET, "g", p>=P_TARGET-5, false) +
+      metricCard("脂肪", f, F_LIMIT, "g", f<=F_LIMIT, f>F_LIMIT);
   } else if(view==="week"){
     const n = week ? week.days.reduce((a,d)=>a+d.dishes.length,0) : 0;
     el.innerHTML = `<div class="muted">本周 ${week?week.days.length:0} 天 · 共 ${n} 道菜</div>`;
