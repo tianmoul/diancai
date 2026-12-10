@@ -302,8 +302,8 @@ function randomMeal(){
 
 function makeOrder(){
   const sel_ = [...sel].map(n=>byName(n)).filter(Boolean);
-  const gMeat = sel_.filter(isMeat);
-  const gVeg  = sel_.filter(isVeg);
+  const gMeat = sel_.filter(d=>isMeat(d) && d.c!=="汤" && !isVeg(d));
+  const gVeg  = sel_.filter(d=>isVeg(d) && !isMeat(d));
   const gCarb = sel_.filter(d=>d.c==="主食");
   const gSoup = sel_.filter(d=>d.c==="汤");
   const gRest = sel_.filter(d=>!isMeat(d)&&!isVeg(d)&&d.c!=="主食"&&d.c!=="汤");
