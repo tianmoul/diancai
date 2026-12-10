@@ -138,6 +138,20 @@ const DEFAULT_DISHES = [
 ];
 
 const CATS = ["全部","蛋白","豆制品","素菜","主食","汤","雷区"];
+
+/* 荤菜类型：只认鸡、牛、猪、鱼、虾 */
+const MEAT = {
+  "清蒸鲈鱼":"鱼","清蒸多宝鱼":"鱼","蒸鱼片":"鱼","清炒虾仁":"虾","白灼虾":"虾",
+  "虾仁炒芦笋":"虾","卤牛腱":"牛","鸡胸肉":"鸡","鸡丁黄瓜丁":"鸡","油焖大虾":"虾",
+  "宫保鸡丁":"鸡","黄焖鸡":"鸡","口水鸡":"鸡","肉末酿豆腐":"猪","白菜虾滑汤":"虾",
+  "冬瓜虾滑汤":"虾","鸡汤（撇油）":"鸡","山药排骨汤":"猪",
+  "豆豉蒸排骨":"猪","糖醋排骨":"猪","红烧排骨":"猪","口蘑酿肉":"猪","红烧鸡翅":"鸡",
+  "可乐鸡翅":"鸡","红烧肉":"猪","粉蒸肉":"猪","大盘鸡":"鸡","猪肝":"猪"
+};
+const ALLOWED_MEAT = ["鸡","牛","猪","鱼","虾"];
+function meatOf(d){ return MEAT[d.n] || null; }
+function isMeat(d){ return ALLOWED_MEAT.includes(meatOf(d)); }
+function isVeg(d){ return d.c==="素菜" || d.c==="豆制品"; }
 const MEAL_CATS = ["蛋白","豆制品","素菜","主食","汤"];
 const P_TARGET = 40, F_LIMIT = 30;
 
@@ -241,7 +255,7 @@ function renderOrder(){
       <button class="btn" onclick="randomMeal()">随机四菜一汤</button>
       <button class="btn" onclick="clearSel()">清空</button>
     </div>
-    <div class="muted" style="margin:-2px 0 8px">点菜名左边的星星打分：3 星最容易抽到，好评也会标出来</div>
+    <div class="muted" style="margin:-2px 0 8px">随机必出两荤两素 + 一汤；荤菜只从鸡、牛、猪、鱼、虾里选。点星星打分，3 星最容易抽到。</div>
     ${html || `<div class="empty">这个组合下没有菜</div>`}`;
 }
 
@@ -261,25 +275,45 @@ function pickRandom(arr, n, exclude=new Set()){
 }
 
 function randomMeal(){
-  const ok = dishes.filter(d=>d.c!=="雷区");
+  const ok = dishes.filter(d=>d.c!=="雷区" && (who==="全部" || d.s.includes(who)));
+  const meatPool = ok.filter(d=>isMeat(d) && d.c!=="汤" && !isVeg(d));
+  const vegPool  = ok.filter(d=>isVeg(d) && !isMeat(d));
+  const soupPool = ok.filter(d=>d.c==="汤");
+
   const pick = [];
-  pick.push(...pickRandom(ok.filter(d=>d.c==="蛋白"),1));
-  pick.push(...pickRandom(ok.filter(d=>d.c==="素菜"),1));
-  pick.push(...pickRandom(ok.filter(d=>d.c==="豆制品"||d.c==="素菜"),1,new Set(pick.map(x=>x.n))));
-  pick.push(...pickRandom(ok.filter(d=>d.c==="主食"),1,new Set(pick.map(x=>x.n))));
-  pick.push(...pickRandom(ok.filter(d=>d.c==="汤"),1));
+  // 两荤：尽量不同肉种
+  const m1 = weightedPick(meatPool);
+  pick.push(m1);
+  const sameType = meatPool.filter(d=>d!==m1 && meatOf(d)!==meatOf(m1));
+  const pool2 = sameType.length ? sameType : meatPool.filter(d=>d!==m1);
+  if(pool2.length) pick.push(weightedPick(pool2));
+  // 两素
+  const v1 = weightedPick(vegPool);
+  pick.push(v1);
+  const v2pool = vegPool.filter(d=>d!==v1);
+  if(v2pool.length) pick.push(weightedPick(v2pool));
+  // 一汤
+  if(soupPool.length) pick.push(weightedPick(soupPool));
+
   sel = new Set(pick.map(d=>d.n));
   saveSel(); render();
 }
 
 function makeOrder(){
-  const groups = {蛋白:[],豆制品:[],素菜:[],主食:[],汤:[],雷区:[]};
-  [...sel].forEach(n=>{ const d=byName(n); if(d) groups[d.c].push(d); });
+  const sel_ = [...sel].map(n=>byName(n)).filter(Boolean);
+  const gMeat = sel_.filter(isMeat);
+  const gVeg  = sel_.filter(isVeg);
+  const gCarb = sel_.filter(d=>d.c==="主食");
+  const gSoup = sel_.filter(d=>d.c==="汤");
+  const gRest = sel_.filter(d=>!isMeat(d)&&!isVeg(d)&&d.c!=="主食"&&d.c!=="汤");
   const {p,f} = totals([...sel]);
   const lines = ["阿姨你好，今天点这些："];
-  MEAL_CATS.concat(["雷区"]).forEach(g=>{
-    if(groups[g].length) lines.push(`${g}：` + groups[g].map(d=>d.n + (d.note?`（${d.note}）`:"")).join("、"));
-  });
+  const fmt = d=>d.n + (d.note?`（${d.note}）`:"");
+  if(gMeat.length) lines.push("两荤：" + gMeat.map(fmt).join("、"));
+  if(gVeg.length)  lines.push("两素：" + gVeg.map(fmt).join("、"));
+  if(gCarb.length) lines.push("主食：" + gCarb.map(fmt).join("、"));
+  if(gSoup.length) lines.push("汤：" + gSoup.map(fmt).join("、"));
+  if(gRest.length) lines.push("其他：" + gRest.map(fmt).join("、"));
   lines.push("","要求：少油少盐，绿叶菜清炒，汤清淡。", `（这餐蛋白约 ${p} g，脂肪约 ${f} g）`);
   const text = lines.join("\n");
   copyText(text);
@@ -308,9 +342,10 @@ function buildWeek(){
       const d = weightedPick(src);
       pickSet.push(d); used.add(d.n);
     };
-    pickOne(ok.filter(d=>d.c==="蛋白"));
-    pickOne(ok.filter(d=>d.c==="素菜"));
-    pickOne(ok.filter(d=>d.c==="豆制品"||d.c==="素菜"));
+    pickOne(ok.filter(d=>isMeat(d) && d.c!=="汤" && !isVeg(d)));
+    pickOne(ok.filter(d=>isMeat(d) && d.c!=="汤" && !isVeg(d)));
+    pickOne(ok.filter(d=>isVeg(d) && !isMeat(d)));
+    pickOne(ok.filter(d=>isVeg(d) && !isMeat(d)));
     pickOne(ok.filter(d=>d.c==="汤"));
     days.push({dishes:pickSet.map(d=>d.n)});
   }
