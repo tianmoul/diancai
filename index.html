@@ -194,6 +194,9 @@ const DEFAULT_DISHES = [
   {n:"炒胡萝卜丝",c:"素菜",p:2,f:4,s:["李二","李三"],ing:["胡萝卜"]},
   {n:"炒菜花",c:"素菜",p:3,f:5,s:["李二","李三"],ing:["菜花"]},
   {n:"炒青菜",c:"素菜",p:2,f:5,s:["李二","李三"],ing:["时令青菜"]},
+  {n:"蒸茄子",c:"素菜",p:2,f:4,s:["李二","李三"],ing:["茄子","蒜","生抽"],note:"少油",r:3},
+  {n:"冒菜",c:"蛋白",p:24,f:20,s:["李二","李三"],ing:["牛肉片","豆皮","藕片","青菜"],note:"少油微辣",r:3},
+  {n:"水煮肉片",c:"蛋白",p:28,f:18,s:["李二","李三"],ing:["猪里脊","豆芽","青菜"],note:"少油免辣",r:3},
 
   // 主食
   {n:"米饭（小碗）",c:"主食",p:3,f:1,s:["李二","李三"],ing:["大米"]},
@@ -236,7 +239,7 @@ const MEAT = {
   "冬瓜虾滑汤":"虾","鸡汤（撇油）":"鸡","山药排骨汤":"猪",
   "豆豉蒸排骨":"猪","糖醋排骨":"猪","红烧排骨":"猪","口蘑酿肉":"猪","红烧鸡翅":"鸡",
   "可乐鸡翅":"鸡","红烧肉":"猪","粉蒸肉":"猪","大盘鸡":"鸡","猪肝":"猪",
-  "炒蛏子":"贝"
+  "炒蛏子":"贝","冒菜":"猪","水煮肉片":"猪"
 };
 const ALLOWED_MEAT = ["鸡","牛","猪","鱼","虾","贝"];
 function meatOf(d){ return MEAT[d.n] || null; }
@@ -253,8 +256,16 @@ const LS = {
 };
 
 let dishes = LS.get("dishes", null) || DEFAULT_DISHES.map(d=>({...d}));
+if(dishes.length){
+  const have = new Set(dishes.map(d=>d.n));
+  let added = false;
+  DEFAULT_DISHES.forEach(d=>{ if(!have.has(d.n)){ dishes.push({...d}); added = true; } });
+  if(added) LS.set("dishes", dishes);
+}
 let favs = new Set(LS.get("favs", []));
 let ratings = LS.get("ratings", {});   // {菜名: 0-3}
+dishes.forEach(d=>{ if(d.r && ratings[d.n] === undefined) ratings[d.n] = d.r; });
+LS.set("ratings", ratings);
 function stars(n){ return n ? "★".repeat(n) : "☆"; }
 function weightOf(d){ return 1 + 3 * (ratings[d.n] || 0); }
 function weightedPick(pool){
